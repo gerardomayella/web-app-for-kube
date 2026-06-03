@@ -1,6 +1,5 @@
 name: Build and Push to Docker Hub
 
-# Workflow akan berjalan secara otomatis setiap kali ada `git push` ke branch `master`
 on:
   push:
     branches:
@@ -11,28 +10,22 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-      # Langkah 1: Checkout (Mengambil) kode dari repositori
       - name: Checkout Code
         uses: actions/checkout@v3
 
-      # Langkah 2: Setup Docker Buildx (Engine untuk build Docker)
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2
 
-      # Langkah 3: Login ke Docker Hub
-      # Catatan: Anda harus menambahkan DOCKERHUB_USERNAME dan DOCKERHUB_TOKEN di menu "Settings > Secrets and variables > Actions" pada GitHub Anda.
       - name: Login to Docker Hub
         uses: docker/login-action@v2
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Langkah 4: Menyiapkan variabel Tag (menggunakan sebagian ID commit Git)
       - name: Generate Image Tag
         id: vars
         run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
-      # Langkah 5: Build dan Push Image ke Docker Hub
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v4
         with:
@@ -40,19 +33,15 @@ jobs:
           push: true
           tags: ${{ secrets.DOCKERHUB_USERNAME }}/web-app-for-kube:${{ env.sha_short }},${{ secrets.DOCKERHUB_USERNAME }}/web-app-for-kube:latest
 
-      # ----------------------------------------------------------------------------------
-      # LANGKAH KE-6 (OPSIONAL TAPI WAJIB UNTUK GITOPS): Mengupdate file YAML di Infra Repo
-      # ----------------------------------------------------------------------------------
-      # - name: Update Infra Repo
-      #   env:
-      #     GITHUB_TOKEN: ${{ secrets.MY_PAT }} # Personal Access Token Github Anda
-      #   run: |
-      #     git clone https://x-access-token:${GITHUB_TOKEN}@github.com/gerardomayella/infra-for-kube.git
-      #     cd infra-for-kube
-      #     # Mencari baris "image: username/web-app-for-kube:*" dan mengubahnya ke tag yang baru (sed command)
-      #     sed -i "s|image: .*/web-app-for-kube:.*|image: ${{ secrets.DOCKERHUB_USERNAME }}/web-app-for-kube:${{ env.sha_short }}|g" deployment.yaml
-      #     git config user.name "GitHub Actions Bot"
-      #     git config user.email "bot@github.com"
-      #     git add deployment.yaml
-      #     git commit -m "Update image tag to ${{ env.sha_short }}"
-      #     git push origin master
+      - name: Update Infra Repo
+        env:
+          GITHUB_TOKEN: ${{ secrets.MY_PAT }}
+        run: |
+          git clone https://x-access-token:${GITHUB_TOKEN}@github.com/gerardomayella/infra-for-kube.git
+          cd infra-for-kube
+          sed -i "s|image: .*/web-app-for-kube:.*|image: ${{ secrets.DOCKERHUB_USERNAME }}/web-app-for-kube:${{ env.sha_short }}|g" deployment.yaml
+          git config user.name "GitHub Actions Bot"
+          git config user.email "bot@github.com"
+          git add deployment.yaml
+          git commit -m "Update image tag to ${{ env.sha_short }}"
+          git push origin master
