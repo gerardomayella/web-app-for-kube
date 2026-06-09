@@ -1,0 +1,52 @@
+name: CI/CD GitOps Pipeline
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout app code
+        uses: actions/checkout@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          push: true
+          tags: gerardomayella/web-app-for-kube:${{ github.sha }}
+
+  update-infra:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout infra repository
+        uses: actions/checkout@v3
+        with:
+          repository: gerardomayella/infra-for-kube
+          token: ${{ secrets.MY_PAT }}
+          path: infra-for-kube
+
+      - name: Update image tag in deployment.yaml
+        run: |
+          cd infra-for-kube
+          # Skrip ini mencari teks "image: gerardomayella/web-app-for-kube:..." dan menggantinya dengan tag terbaru
+          sed -i "s|image: gerardomayella/web-app-for-kube:.*|image: gerardomayella/web-app-for-kube:${{ github.sha }}|g" deployment.yaml
+
+      - name: Commit and push changes
+        run: |
+          cd infra-for-kube
+          git config user.name "GitHub Actions Bot"
+          git config user.email "actions@github.com"
+          git add deployment.yaml
+          git commit -m "Update web-app image tag to ${{ github.sha }}"
+          git push origin main
